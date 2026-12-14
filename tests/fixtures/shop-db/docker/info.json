@@ -1,0 +1,11 @@
+{
+  "ServerVersion": "28.5.1",
+  "OperatingSystem": "Ubuntu 24.04.3 LTS",
+  "LoggingDriver": "json-file",
+  "DockerRootDir": "/var/lib/docker",
+  "Swarm": {
+    "LocalNodeState": "active",
+    "ControlAvailable": true,
+    "Nodes": 1
+  }
+}

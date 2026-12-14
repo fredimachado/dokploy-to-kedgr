@@ -1,0 +1,26 @@
+{
+  "name": "shop-tunnel-q1w2e3",
+  "services": {
+    "cloudflared": {
+      "command": [
+        "tunnel",
+        "--no-autoupdate",
+        "run"
+      ],
+      "environment": [
+        "TUNNEL_TOKEN=${TUNNEL_TOKEN}"
+      ],
+      "image": "cloudflare/cloudflared:2025.9.1",
+      "networks": {
+        "dokploy-network": null
+      },
+      "restart": "unless-stopped"
+    }
+  },
+  "networks": {
+    "dokploy-network": {
+      "name": "dokploy-network",
+      "external": true
+    }
+  }
+}

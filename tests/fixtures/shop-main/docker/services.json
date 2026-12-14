@@ -1,0 +1,291 @@
+[
+  {
+    "ID": "svc-dokploy",
+    "Version": {
+      "Index": 1234
+    },
+    "CreatedAt": "2026-06-01T10:00:00Z",
+    "UpdatedAt": "2026-11-20T10:00:00Z",
+    "Spec": {
+      "Name": "dokploy",
+      "Labels": {},
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "dokploy/dokploy:v0.31.8",
+          "Labels": {},
+          "Env": [
+            "ADVERTISE_ADDR=10.0.0.5",
+            "BETTER_AUTH_SECRET_FILE=/run/secrets/dokploy_auth_secret"
+          ],
+          "Mounts": [],
+          "Isolation": "default"
+        },
+        "Resources": {
+          "Limits": {},
+          "Reservations": {}
+        },
+        "RestartPolicy": {
+          "Condition": "on-failure",
+          "Delay": 5000000000,
+          "MaxAttempts": 10
+        },
+        "Placement": {},
+        "Networks": [
+          {
+            "Target": "net-dokploy"
+          }
+        ],
+        "ForceUpdate": 3,
+        "Runtime": "container"
+      },
+      "Mode": {
+        "Replicated": {
+          "Replicas": 1
+        }
+      },
+      "UpdateConfig": {
+        "Parallelism": 1,
+        "FailureAction": "pause",
+        "Order": "stop-first"
+      },
+      "EndpointSpec": {
+        "Mode": "vip",
+        "Ports": [
+          {
+            "Protocol": "tcp",
+            "TargetPort": 3000,
+            "PublishedPort": 3000,
+            "PublishMode": "host"
+          }
+        ]
+      }
+    },
+    "Endpoint": {
+      "Spec": {
+        "Mode": "vip",
+        "Ports": [
+          {
+            "Protocol": "tcp",
+            "TargetPort": 3000,
+            "PublishedPort": 3000,
+            "PublishMode": "host"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "ID": "svc-dokploy-postgres",
+    "Version": {
+      "Index": 1234
+    },
+    "CreatedAt": "2026-06-01T10:00:00Z",
+    "UpdatedAt": "2026-11-20T10:00:00Z",
+    "Spec": {
+      "Name": "dokploy-postgres",
+      "Labels": {},
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "postgres:16",
+          "Labels": {},
+          "Env": [
+            "POSTGRES_USER=dokploy",
+            "POSTGRES_DB=dokploy",
+            "POSTGRES_PASSWORD_FILE=/run/secrets/dokploy_postgres_password"
+          ],
+          "Mounts": [],
+          "Isolation": "default"
+        },
+        "Resources": {
+          "Limits": {},
+          "Reservations": {}
+        },
+        "RestartPolicy": {
+          "Condition": "on-failure",
+          "Delay": 5000000000,
+          "MaxAttempts": 10
+        },
+        "Placement": {},
+        "Networks": [
+          {
+            "Target": "net-dokploy"
+          }
+        ],
+        "ForceUpdate": 3,
+        "Runtime": "container"
+      },
+      "Mode": {
+        "Replicated": {
+          "Replicas": 1
+        }
+      },
+      "UpdateConfig": {
+        "Parallelism": 1,
+        "FailureAction": "pause",
+        "Order": "stop-first"
+      },
+      "EndpointSpec": {
+        "Mode": "vip",
+        "Ports": []
+      }
+    },
+    "Endpoint": {
+      "Spec": {
+        "Mode": "vip",
+        "Ports": []
+      }
+    }
+  },
+  {
+    "ID": "svc-dokploy-redis",
+    "Version": {
+      "Index": 1234
+    },
+    "CreatedAt": "2026-06-01T10:00:00Z",
+    "UpdatedAt": "2026-11-20T10:00:00Z",
+    "Spec": {
+      "Name": "dokploy-redis",
+      "Labels": {},
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "redis:7",
+          "Labels": {},
+          "Env": [],
+          "Mounts": [],
+          "Isolation": "default"
+        },
+        "Resources": {
+          "Limits": {},
+          "Reservations": {}
+        },
+        "RestartPolicy": {
+          "Condition": "on-failure",
+          "Delay": 5000000000,
+          "MaxAttempts": 10
+        },
+        "Placement": {},
+        "Networks": [
+          {
+            "Target": "net-dokploy"
+          }
+        ],
+        "ForceUpdate": 3,
+        "Runtime": "container"
+      },
+      "Mode": {
+        "Replicated": {
+          "Replicas": 1
+        }
+      },
+      "UpdateConfig": {
+        "Parallelism": 1,
+        "FailureAction": "pause",
+        "Order": "stop-first"
+      },
+      "EndpointSpec": {
+        "Mode": "vip",
+        "Ports": []
+      }
+    },
+    "Endpoint": {
+      "Spec": {
+        "Mode": "vip",
+        "Ports": []
+      }
+    }
+  },
+  {
+    "ID": "svc-shop-web",
+    "Version": {
+      "Index": 1234
+    },
+    "CreatedAt": "2026-06-01T10:00:00Z",
+    "UpdatedAt": "2026-11-20T10:00:00Z",
+    "Spec": {
+      "Name": "shop-web-k2j4h1",
+      "Labels": {},
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "shop-web-k2j4h1:latest",
+          "Labels": {
+            "dokploy.organization.id": "org-fixture",
+            "dokploy.project.id": "prj-shop",
+            "dokploy.project": "Shop",
+            "dokploy.environment.id": "env-shop-prod",
+            "dokploy.environment": "production",
+            "dokploy.application.id": "app-shop-web",
+            "dokploy.application": "web"
+          },
+          "Env": [
+            "DATABASE_URL=postgresql://shop:fakeShopDbPassword7Kx2@shop-db-x9y8z7:5432/shop",
+            "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42",
+            "LOG_LEVEL=info",
+            "PUBLIC_URL=https://shop.example.com",
+            "STRIPE_SECRET_KEY=fakeStripeSecretKey0123456789abcdefghij",
+            "SESSION_SECRET=fake-session-secret-abcdef0123456789",
+            "PORT=3000",
+            "EMPTY_ONE="
+          ],
+          "Mounts": [
+            {
+              "Type": "volume",
+              "Source": "shop-uploads",
+              "Target": "/app/uploads"
+            },
+            {
+              "Type": "bind",
+              "Source": "/etc/dokploy/applications/shop-web-k2j4h1/files/config/app.json",
+              "Target": "/app/config/app.json"
+            },
+            {
+              "Type": "bind",
+              "Source": "/srv/shop/cache",
+              "Target": "/app/cache"
+            }
+          ],
+          "Isolation": "default"
+        },
+        "Resources": {
+          "Limits": {
+            "NanoCPUs": 1000000000,
+            "MemoryBytes": 536870912
+          },
+          "Reservations": {}
+        },
+        "RestartPolicy": {
+          "Condition": "on-failure",
+          "Delay": 5000000000,
+          "MaxAttempts": 10
+        },
+        "Placement": {},
+        "Networks": [
+          {
+            "Target": "net-dokploy"
+          }
+        ],
+        "ForceUpdate": 3,
+        "Runtime": "container"
+      },
+      "Mode": {
+        "Replicated": {
+          "Replicas": 2
+        }
+      },
+      "UpdateConfig": {
+        "Parallelism": 1,
+        "FailureAction": "pause",
+        "Order": "stop-first"
+      },
+      "EndpointSpec": {
+        "Mode": "vip",
+        "Ports": []
+      }
+    },
+    "Endpoint": {
+      "Spec": {
+        "Mode": "vip",
+        "Ports": []
+      }
+    }
+  }
+]

@@ -1,0 +1,27 @@
+[
+  {
+    "Name": "dokploy-network",
+    "Id": "net-dokploy",
+    "Driver": "overlay",
+    "Scope": "swarm",
+    "Attachable": true
+  },
+  {
+    "Name": "ingress",
+    "Id": "net-ingress",
+    "Driver": "overlay",
+    "Scope": "swarm"
+  },
+  {
+    "Name": "bridge",
+    "Id": "net-bridge",
+    "Driver": "bridge",
+    "Scope": "local"
+  },
+  {
+    "Name": "host",
+    "Id": "net-host",
+    "Driver": "host",
+    "Scope": "local"
+  }
+]

@@ -2,7 +2,7 @@
 
 This is the background for the two scripts: where each piece of information comes from, how Dokploy concepts map to Kedgr, and what still needs a person. The README has the step-by-step instructions.
 
-It is based on the Dokploy v0.31.8 source (the `Dokploy/dokploy` repository at that tag), the Kedgr v2.0.0 CLI and Kedgr's user guide. The export has also run against a live Dokploy v0.30.5 server (see "How the tools were tested").
+It is based on the Dokploy v0.31.8 source (the `Dokploy/dokploy` repository at that tag), the Kedgr v3.0.0 CLI and Kedgr's user guide (Kedgr was called Berthy before v2.0.0). The export has also run against a live Dokploy v0.30.5 server (see "How the tools were tested").
 
 ## Short version
 
@@ -111,11 +111,11 @@ Why: the API is the only complete source of the model (schedules, backups, desti
 | Dokploy | Kedgr | Notes |
 |---|---|---|
 | Organization, users, SSH keys, certificates, notifications | nothing | Kedgr alerts are set up separately. |
-| Server (local or remote) | one agent per server | Run the export on each server. |
+| Server (local or remote) | `servers.<name>` of one cluster; `placement.server` on each app | Run the export on each server and draft from all the exports. One server only: no `servers` block. |
 | Project | `project` | Lowercase letters, digits, `_`, `-`. |
 | Environment | `-e <env>`, overlay files | |
 | Shared variables, `${{project.X}}` | values repeated per app, or secrets | No shared variables; the draft writes the resolved value with a comment. |
-| Application, docker source | image app, one role (`web`, or `worker` without a port) | Image without tag. |
+| Application, docker source | image app, one role (`web`, or `worker` without a port) | Image without tag. Env names may keep `-` and `.`; a Compose app's may not. |
 | Application built from git | image app built and pushed by CI | Blocker; build args move to CI. |
 | `appName` as network name | role alias `<app>-<role>` | Draft rewrites env, job commands, secret values. |
 | Compose app | Compose app, `project_name` = Dokploy `appName` | Volume data carries over. |
@@ -130,7 +130,7 @@ Why: the API is the only complete source of the model (schedules, backups, desti
 | File mount | bake into image, or env | |
 | Health, replicas, CPU/memory limits, command, args | `health`, `replicas`, `resources`, `entrypoint`, `command` | No reservations, placement, restart/rollback policy, ulimits, labels. |
 | Swarm update order | `deploy.order` | |
-| Registries | `registries.<host>` + `secret set NAME --registry HOST` | |
+| Registries | `registries.<host>` + `secret set NAME` | Kedgr files the secret under the registry the manifest names. |
 | Schedule | `jobs.<name>` | Image-app jobs run in a new container: localhost becomes the role alias. Compose jobs run inside the service. |
 | Schedule time zone | top-level `timezone` (one for all) | |
 | Volume backup | `backups.<name>.volume` | Stored under `<project>/<env>/<app>/<volume>/`. |
@@ -141,12 +141,33 @@ Why: the API is the only complete source of the model (schedules, backups, desti
 | Docker cleanup | turn it off in Dokploy | |
 | cloudflared by hand or as Compose | Kedgr's managed connector | Not drafted. |
 
+## A project on several Dokploy servers
+
+Dokploy's `application.one`, `compose.one` and the database `one` calls embed the `server` row of a service on a remote server: name, `ipAddress`, SSH `port` and `username`, `enableDockerCleanup`. The row also holds `metricsConfig` with the monitoring token, so the export copies only the plain fields into each service's `server`. Dokploy's own host has no row; its address is `serverIp` from `settings.getWebServerSettings`.
+
+Each export reads Docker on its own host. A service that isn't running there and has a `server` becomes a gap naming that server. `dokploy-draft` takes several exports of one project and environment:
+
+- Each service comes from the export whose host runs it: the one with Docker facts for it (a Swarm service, Compose containers or the deployed Compose file).
+- Global facts (Dokploy settings, destinations) come from the export of Dokploy's own host, else the first one.
+- Secret names are each export's own, so the draft maps them by value onto one set. A name another export already uses for a different value gets a suffix, in `secret_name` fields, database password names and `<<secret:NAME>>` markers.
+- Warnings and gaps that name a service another export runs are dropped. Tunnel connectors are joined.
+
+The manifest declares one cluster when the services span two or more servers. Kedgr v3.0.0 needs exactly one `agent: true`, an `address` on every server, and `placement.server` on every Compose app and every role with volumes. The draft pins every app to the server it ran on.
+
+What that means on the servers:
+
+- Dokploy's server setup runs `docker swarm init` on every remote server, and `kedgr setup` refuses a server that is in another Swarm. A server joins only after `docker swarm leave --force`, which stops Dokploy's Swarm services on it (every project's) and removes its `dokploy-network`. The agent goes on Dokploy's host because its Swarm can stay: Dokploy keeps running there.
+- Once a server joins Dokploy's Swarm, Swarm may start Dokploy's unpinned services there at their next update.
+- On a server other than the agent's, `kedgr node` accepts only volumes with Kedgr's labels, or of a Compose project Kedgr has deployed. A Dokploy Compose app keeps its project name, so its volumes qualify once Kedgr has deployed it there. A Dokploy database volume does not, so the draft flags it.
+- Dokploy's Docker cleanup is a per-server setting on remote servers. The draft adds a TODO for each one where it's on.
+
 ## What can't be automated
 
 - Building images Dokploy built from git (CI setup).
 - Copying data of renamed image-app volumes. It needs a stop window.
 - The cutover order and the Dokploy UI clicks: autodeploy, schedules, backups, Docker cleanup, and removing apps without "delete volumes".
 - Judgement calls: time zone, `start-first` with a shared volume, dropping cleanup jobs, secret names.
+- For a project on several servers: private addresses, firewall rules, one Docker build everywhere, and taking each remote server out of Dokploy's Swarm.
 - The Cloudflare API token and new registry tokens.
 - Traefik features: paths, middlewares, redirects, basic auth.
 - `${{vault.X}}` references beyond their current value.
@@ -155,16 +176,17 @@ Why: the API is the only complete source of the model (schedules, backups, desti
 
 Against a live server:
 
-- One export of a project with an image application and a Compose app, on Dokploy v0.30.5 (Ubuntu 22.04, Docker 28.3.3): API calls, Docker calls and the file reads under `/etc/dokploy`. The draft from it passes `kedgr config validate`, after a fix that run found: Dokploy stores an R2 bucket's location hint (such as `OC`) as its region, and the draft now writes `auto` for R2.
+- One export of a project with an image application and a Compose app, on Dokploy v0.30.5 (Ubuntu 22.04, Docker 28.3.3): API calls, Docker calls and the file reads under `/etc/dokploy`. The draft from it passed `berthy config validate` (Berthy v1.0.0, Kedgr's earlier name), after a fix that run found: Dokploy stores an R2 bucket's location hint (such as `OC`) as its region, and the draft now writes `auto` for R2.
 
 Locally:
 
-- 51 unit tests on Windows (Python 3.14) and WSL Ubuntu 20.04 (Python 3.8.10), with and without PyYAML. The 4 file-mode tests run only on POSIX.
-- `kedgr config validate` v2.0.0 on both fixture drafts.
+- 80 unit tests on Windows (Python 3.14) and WSL Ubuntu 20.04 (Python 3.8.10). The 6 file-mode tests run only on POSIX.
+- `kedgr config validate` v3.0.0 on the `booking` and `shop` drafts and on the two-server draft from `shop-main` and `shop-db`.
 - Compose 5.5.1 `config` and `config --hash`.
 - The HTTP client against a local fake server.
 
 Only against fixtures so far:
 
 - the Cloudflare calls (tunnel routes);
-- Dokploy databases, applications built from git, shared variables and remote servers. The `shop` fixture covers these.
+- Dokploy databases, applications built from git and shared variables. The `shop` fixture covers these.
+- remote servers and the multi-server draft. `shop-main` and `shop-db` cover these: the export's `server` fields, the merge, `servers` and `placement`. No live cluster yet.

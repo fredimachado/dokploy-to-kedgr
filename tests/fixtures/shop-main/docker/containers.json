@@ -1,0 +1,149 @@
+[
+  {
+    "Id": "c0ffee11web0000000000000000000000000000000000000000000000000011",
+    "Name": "/shop-web-k2j4h1.1.c0ffee11web00000000000000",
+    "Created": "2026-11-20T10:00:05Z",
+    "Image": "sha256:4444",
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Health": null
+    },
+    "Config": {
+      "Image": "shop-web-k2j4h1:latest",
+      "Env": [
+        "DATABASE_URL=postgresql://shop:fakeShopDbPassword7Kx2@shop-db-x9y8z7:5432/shop",
+        "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42",
+        "LOG_LEVEL=info",
+        "PUBLIC_URL=https://shop.example.com",
+        "STRIPE_SECRET_KEY=fakeStripeSecretKey0123456789abcdefghij",
+        "SESSION_SECRET=fake-session-secret-abcdef0123456789",
+        "PORT=3000",
+        "EMPTY_ONE="
+      ],
+      "Labels": {
+        "com.docker.swarm.service.name": "shop-web-k2j4h1",
+        "com.docker.swarm.task.name": "shop-web-k2j4h1.1"
+      }
+    },
+    "HostConfig": {
+      "NetworkMode": "default",
+      "RestartPolicy": {
+        "Name": "no"
+      }
+    },
+    "NetworkSettings": {
+      "Ports": {},
+      "Networks": {
+        "dokploy-network": {
+          "Aliases": [],
+          "DNSNames": [
+            "shop-web-k2j4h1"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "c0ffee12web0000000000000000000000000000000000000000000000000012",
+    "Name": "/shop-web-k2j4h1.2.c0ffee12web00000000000000",
+    "Created": "2026-11-20T10:00:05Z",
+    "Image": "sha256:4444",
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Health": null
+    },
+    "Config": {
+      "Image": "shop-web-k2j4h1:latest",
+      "Env": [
+        "DATABASE_URL=postgresql://shop:fakeShopDbPassword7Kx2@shop-db-x9y8z7:5432/shop",
+        "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42",
+        "LOG_LEVEL=info",
+        "PUBLIC_URL=https://shop.example.com",
+        "STRIPE_SECRET_KEY=fakeStripeSecretKey0123456789abcdefghij",
+        "SESSION_SECRET=fake-session-secret-abcdef0123456789",
+        "PORT=3000",
+        "EMPTY_ONE="
+      ],
+      "Labels": {
+        "com.docker.swarm.service.name": "shop-web-k2j4h1",
+        "com.docker.swarm.task.name": "shop-web-k2j4h1.2"
+      }
+    },
+    "HostConfig": {
+      "NetworkMode": "default",
+      "RestartPolicy": {
+        "Name": "no"
+      }
+    },
+    "NetworkSettings": {
+      "Ports": {},
+      "Networks": {
+        "dokploy-network": {
+          "Aliases": [],
+          "DNSNames": [
+            "shop-web-k2j4h1"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "c0ffee14cfd0000000000000000000000000000000000000000000000000014",
+    "Name": "/shop-tunnel-q1w2e3-cloudflared-1",
+    "Created": "2026-11-21T09:00:00Z",
+    "Image": "sha256:6666",
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Health": {
+        "Status": "healthy"
+      }
+    },
+    "Config": {
+      "Image": "cloudflare/cloudflared:2025.9.1",
+      "Env": [
+        "TUNNEL_TOKEN=eyJhIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJ0IjoiMGEwYjBjMGQtMTExMS0yMjIyLTMzMzMtNDQ0NDU1NTU2NjY2IiwicyI6IlptRnJaUzEwZFc1dVpXd3RjMlZqY21WMExXWnZjaTEwWlhOMGN3PT0ifQ=="
+      ],
+      "Labels": {
+        "com.docker.compose.project": "shop-tunnel-q1w2e3",
+        "com.docker.compose.service": "cloudflared",
+        "com.docker.compose.container-number": "1",
+        "com.docker.compose.oneoff": "False",
+        "com.docker.compose.config-hash": "cfhash1",
+        "com.docker.compose.version": "2.40.3",
+        "com.docker.compose.project.config_files": "/etc/dokploy/compose/shop-tunnel-q1w2e3/code/docker-compose.yml",
+        "com.docker.compose.project.working_dir": "/etc/dokploy/compose/shop-tunnel-q1w2e3/code",
+        "com.docker.compose.project.environment_file": "/etc/dokploy/compose/shop-tunnel-q1w2e3/code/.env"
+      },
+      "Cmd": [
+        "tunnel",
+        "--no-autoupdate",
+        "run"
+      ]
+    },
+    "HostConfig": {
+      "NetworkMode": "dokploy-network",
+      "RestartPolicy": {
+        "Name": "unless-stopped"
+      }
+    },
+    "NetworkSettings": {
+      "Ports": {},
+      "Networks": {
+        "dokploy-network": {
+          "Aliases": [
+            "cloudflared"
+          ],
+          "DNSNames": [
+            "cloudflared"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  }
+]

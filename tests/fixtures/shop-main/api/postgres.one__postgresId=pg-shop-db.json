@@ -1,0 +1,87 @@
+{
+  "postgresId": "pg-shop-db",
+  "name": "db",
+  "appName": "shop-db-x9y8z7",
+  "databaseName": "shop",
+  "databaseUser": "shop",
+  "databasePassword": "fakeShopDbPassword7Kx2",
+  "description": null,
+  "dockerImage": "postgres:17",
+  "command": null,
+  "args": null,
+  "env": null,
+  "externalPort": 5433,
+  "applicationStatus": "done",
+  "replicas": 1,
+  "serverId": "srv-db1",
+  "environmentId": "env-shop-prod",
+  "environment": {
+    "environmentId": "env-shop-prod",
+    "name": "production",
+    "description": null,
+    "createdAt": "2026-02-01T00:00:00.000Z",
+    "env": "PUBLIC_URL=https://shop.example.com",
+    "projectId": "prj-shop",
+    "isDefault": true,
+    "project": {
+      "projectId": "prj-shop",
+      "name": "Shop",
+      "description": "Online shop",
+      "createdAt": "2026-02-01T00:00:00.000Z",
+      "organizationId": "org-fixture",
+      "env": "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42\nLOG_LEVEL=info"
+    }
+  },
+  "mounts": [
+    {
+      "mountId": "m4",
+      "type": "volume",
+      "volumeName": "shop-db-x9y8z7-data",
+      "mountPath": "/var/lib/postgresql/data",
+      "serviceType": "postgres"
+    }
+  ],
+  "backups": [
+    {
+      "backupId": "b1",
+      "appName": "backup-x",
+      "schedule": "0 3 * * *",
+      "enabled": true,
+      "database": "shop",
+      "prefix": "shop-db",
+      "destinationId": "dst-s3",
+      "keepLatestCount": 7,
+      "backupType": "database",
+      "databaseType": "postgres",
+      "postgresId": "pg-shop-db",
+      "destination": {
+        "destinationId": "dst-s3",
+        "name": "Backups",
+        "bucket": "acme-backups"
+      }
+    }
+  ],
+  "server": {
+    "serverId": "srv-db1",
+    "name": "DB box",
+    "description": null,
+    "ipAddress": "203.0.113.21",
+    "port": 22,
+    "username": "root",
+    "appName": "server-db-box-abc123",
+    "enableDockerCleanup": true,
+    "createdAt": "2026-02-01T00:00:00.000Z",
+    "organizationId": "org-fixture",
+    "serverStatus": "active",
+    "serverType": "deploy",
+    "command": "",
+    "sshKeyId": "ssh-1",
+    "metricsConfig": {
+      "server": {
+        "type": "Remote",
+        "port": 4500,
+        "token": "fakeMetricsToken0123456789abc"
+      }
+    }
+  }
+}

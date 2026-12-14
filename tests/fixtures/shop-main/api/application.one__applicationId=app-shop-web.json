@@ -1,0 +1,115 @@
+{
+  "applicationId": "app-shop-web",
+  "name": "web",
+  "appName": "shop-web-k2j4h1",
+  "description": null,
+  "env": "DATABASE_URL=postgresql://shop:fakeShopDbPassword7Kx2@shop-db-x9y8z7:5432/shop\nSENTRY_DSN=${{project.SENTRY_DSN}}\nLOG_LEVEL=${{project.LOG_LEVEL}}\nPUBLIC_URL=${{environment.PUBLIC_URL}}\nSTRIPE_SECRET_KEY=fakeStripeSecretKey0123456789abcdefghij\nSESSION_SECRET=fake-session-secret-abcdef0123456789\nPORT=3000\nEMPTY_ONE=",
+  "buildArgs": "NODE_ENV=production\nNPM_TOKEN=npm_fakeToken0123456789abcdef",
+  "buildSecrets": null,
+  "memoryLimit": "536870912",
+  "cpuLimit": "1000000000",
+  "memoryReservation": null,
+  "cpuReservation": null,
+  "command": null,
+  "args": null,
+  "sourceType": "github",
+  "repository": "shop",
+  "owner": "acme",
+  "branch": "main",
+  "buildPath": "/",
+  "triggerType": "push",
+  "autoDeploy": true,
+  "username": null,
+  "password": null,
+  "dockerImage": null,
+  "registryUrl": null,
+  "buildType": "nixpacks",
+  "dockerfile": null,
+  "healthCheckSwarm": null,
+  "replicas": 2,
+  "applicationStatus": "done",
+  "serverId": null,
+  "environmentId": "env-shop-prod",
+  "networkIds": [],
+  "detachDokployNetwork": false,
+  "isPreviewDeploymentsActive": false,
+  "environment": {
+    "environmentId": "env-shop-prod",
+    "name": "production",
+    "description": null,
+    "createdAt": "2026-02-01T00:00:00.000Z",
+    "env": "PUBLIC_URL=https://shop.example.com",
+    "projectId": "prj-shop",
+    "isDefault": true,
+    "project": {
+      "projectId": "prj-shop",
+      "name": "Shop",
+      "description": "Online shop",
+      "createdAt": "2026-02-01T00:00:00.000Z",
+      "organizationId": "org-fixture",
+      "env": "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42\nLOG_LEVEL=info"
+    }
+  },
+  "domains": [
+    {
+      "domainId": "dom1",
+      "host": "shop.example.com",
+      "https": true,
+      "port": 3000,
+      "path": "/",
+      "serviceName": null,
+      "domainType": "application",
+      "certificateType": "letsencrypt",
+      "internalPath": "/",
+      "stripPath": false,
+      "middlewares": [],
+      "forwardAuthEnabled": false,
+      "enabled": true
+    }
+  ],
+  "deployments": [],
+  "mounts": [
+    {
+      "mountId": "m1",
+      "type": "volume",
+      "volumeName": "shop-uploads",
+      "mountPath": "/app/uploads",
+      "serviceType": "application"
+    },
+    {
+      "mountId": "m2",
+      "type": "file",
+      "filePath": "config/app.json",
+      "content": "{\"feature\": true}",
+      "mountPath": "/app/config/app.json",
+      "serviceType": "application"
+    },
+    {
+      "mountId": "m3",
+      "type": "bind",
+      "hostPath": "/srv/shop/cache",
+      "mountPath": "/app/cache",
+      "serviceType": "application"
+    }
+  ],
+  "redirects": [
+    {
+      "redirectId": "r1",
+      "regex": "^https://www\\.shop\\.example\\.com/(.*)",
+      "replacement": "https://shop.example.com/$1",
+      "permanent": true
+    }
+  ],
+  "security": [
+    {
+      "securityId": "s1",
+      "username": "admin",
+      "password": "fakeBasicAuthPw123"
+    }
+  ],
+  "ports": [],
+  "registry": null,
+  "buildRegistry": null,
+  "server": null,
+  "previewDeployments": []
+}

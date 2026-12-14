@@ -1,0 +1,17 @@
+[
+  {
+    "destinationId": "dst-s3",
+    "name": "Backups",
+    "provider": "AWS",
+    "accessKey": "fakeAwsAccessKeyAKIA0123",
+    "secretAccessKey": "fakeAwsSecretKey0123456789abcdef0123456789",
+    "bucket": "acme-backups",
+    "region": "eu-west-1",
+    "endpoint": "https://s3.eu-west-1.amazonaws.com",
+    "additionalFlags": [
+      "--s3-no-check-bucket"
+    ],
+    "encryptionEnabled": false,
+    "encryptionKey": null
+  }
+]

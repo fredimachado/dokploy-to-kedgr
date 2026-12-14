@@ -34,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "0.2.0"
 FORMAT = "dokploy-export/1"
 DEFAULT_URL = "http://127.0.0.1:3000"
 DOKPLOY_ROOT = "/etc/dokploy"
@@ -125,6 +125,23 @@ def env_list_to_dict(items):
 
 def labels_of(obj):
     return obj.get("Labels") or {}
+
+
+def server_ref(service):
+    """The Dokploy server a service runs on, None for Dokploy's own host.
+
+    Only plain fields: the server row also holds metricsConfig, whose token stays out."""
+    srv = service.get("server") or {}
+    if not service.get("serverId") and not srv:
+        return None
+    return collections.OrderedDict([
+        ("id", srv.get("serverId") or service.get("serverId")),
+        ("name", srv.get("name")),
+        ("ip_address", srv.get("ipAddress")),
+        ("port", srv.get("port")),
+        ("username", srv.get("username")),
+        ("docker_cleanup_enabled", srv.get("enableDockerCleanup")),
+    ])
 
 
 def split_image(ref):
@@ -1057,9 +1074,7 @@ class Exporter:
         item["description"] = app.get("description")
         item["status"] = app.get("applicationStatus")
         item["server_id"] = app.get("serverId")
-        if app.get("serverId"):
-            self.gaps.append("%s runs on Dokploy remote server %s: the Docker facts of this run do not cover it; run the export on that server too" % (
-                name, app.get("serverId")))
+        item["server"] = server_ref(app)
         src = collections.OrderedDict()
         st = app.get("sourceType")
         src["type"] = st
@@ -1118,7 +1133,7 @@ class Exporter:
         item["volume_backups"] = self.volume_backups(lists[1])
         item["docker"] = self.swarm_service_facts(name, label)
         if item["docker"] is None and not self.args.no_docker:
-            self.warn("%s has no Swarm service named %s on this host" % (label, name))
+            self.not_here(item, label, "has no Swarm service named %s on this host" % name)
         return item
 
     def build_compose(self, cc, env_entries, lists, out):
@@ -1132,9 +1147,7 @@ class Exporter:
         item["status"] = comp.get("composeStatus")
         item["type"] = cc["type"]
         item["server_id"] = comp.get("serverId")
-        if comp.get("serverId"):
-            self.gaps.append("%s runs on Dokploy remote server %s: the Docker facts of this run do not cover it; run the export on that server too" % (
-                name, comp.get("serverId")))
+        item["server"] = server_ref(comp)
         src = collections.OrderedDict([("type", comp.get("sourceType")), ("compose_path", comp.get("composePath"))])
         for k in ("repository", "owner", "branch", "customGitUrl", "customGitBranch", "gitlabRepository", "gitlabBranch",
                   "giteaRepository", "giteaBranch", "bitbucketRepository", "bitbucketBranch"):
@@ -1230,7 +1243,7 @@ class Exporter:
                     vol_names[m["Name"]] = {"key": key, "external": key is None}
         item["volumes"] = self.volume_facts(vol_names)
         if not cc["containers"] and not self.args.no_docker:
-            self.warn("%s has no containers on this host (stopped, never deployed, or on another server)" % label)
+            self.not_here(item, label, "has no containers on this host (stopped, never deployed, or on another server)")
         return item
 
     def build_database(self, kind, db, env_entries, lists, secrets):
@@ -1244,9 +1257,7 @@ class Exporter:
         item["image"] = db.get("dockerImage")
         item["status"] = db.get("applicationStatus")
         item["server_id"] = db.get("serverId")
-        if db.get("serverId"):
-            self.gaps.append("%s runs on Dokploy remote server %s: the Docker facts of this run do not cover it; run the export on that server too" % (
-                name, db.get("serverId")))
+        item["server"] = server_ref(db)
         item["database_name"] = db.get("databaseName")
         item["database_user"] = db.get("databaseUser")
         item["password_secrets"] = secrets
@@ -1266,7 +1277,18 @@ class Exporter:
             if m["type"] == "volume" and m.get("volume_name") not in vols:
                 vols[m["volume_name"]] = {"key": None, "external": True}
         item["volumes"] = self.volume_facts(vols)
+        if item["docker"] is None and not self.args.no_docker:
+            self.not_here(item, label, "has no Swarm service named %s on this host" % name)
         return item
+
+    def not_here(self, item, label, what):
+        """A service this host does not run: a gap when Dokploy put it on a remote server, else a warning."""
+        srv = item.get("server")
+        if srv:
+            self.gaps.append("%s runs on Dokploy server %r (%s): run the export there too and pass both folders to dokploy-draft" % (
+                label, srv.get("name"), srv.get("ip_address")))
+        else:
+            self.warn("%s %s" % (label, what))
 
     def swarm_service_facts(self, name, label):
         svc = self.svc_by_name.get(name)

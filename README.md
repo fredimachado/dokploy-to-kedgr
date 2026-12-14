@@ -9,6 +9,10 @@ Two scripts do the reading and the drafting:
 
 The deploy itself stays with you and the `kedgr` CLI. The draft is a starting point: read its `MIGRATION.md` before you deploy anything.
 
+A project whose services Dokploy spread over several servers becomes one Kedgr environment on a cluster of those servers (Kedgr v3.0.0 and later): export it on each server, and give the draft every export. See [A project on several servers](#a-project-on-several-servers).
+
+Kedgr was called Berthy before v2.0.0. The scripts write Kedgr's names (`kedgr.yml`, `.kedgr/`, `KEDGR_*`), which Berthy does not read.
+
 These scripts are not part of Kedgr. [REFERENCE.md](REFERENCE.md) explains where each piece of information comes from, how Dokploy concepts map to Kedgr, and what can't be automated.
 
 ## Contents
@@ -25,6 +29,7 @@ These scripts are not part of Kedgr. [REFERENCE.md](REFERENCE.md) explains where
   8. [Cut over](#8-cut-over)
   9. [Check the result](#9-check-the-result)
   10. [Retire the Dokploy copy](#10-retire-the-dokploy-copy)
+- [A project on several servers](#a-project-on-several-servers)
 - [Options](#options)
 - [What the export folder holds](#what-the-export-folder-holds)
 - [Limits](#limits)
@@ -34,7 +39,7 @@ These scripts are not part of Kedgr. [REFERENCE.md](REFERENCE.md) explains where
 
 **On the Dokploy server:** Python 3.8 or newer (standard library only) and the Docker CLI. Stock Ubuntu 20.04 and later has both once Dokploy is installed. You need root, because the export reads `/etc/dokploy` and the Docker socket.
 
-**On your machine:** Python 3.8 or newer, and the [`kedgr` CLI](https://github.com/fredimachado/kedgr). The draft reads the Compose files with PyYAML when it's installed. Without it, the draft works from the export's `docker compose config` output, so its Compose files come out in long form.
+**On your machine:** Python 3.8 or newer, and the [`kedgr` CLI](https://github.com/fredimachado/kedgr) v3.0.0 or newer. The draft sets `min_version: 3.0.0`, so an older CLI or agent refuses it. The draft reads the Compose files with PyYAML when it's installed. Without it, the draft works from the export's `docker compose config` output, so its Compose files come out in long form.
 
 **Accounts and tokens:**
 
@@ -111,7 +116,7 @@ It prints a summary such as `2 app(s), 2 job(s), 1 backup(s); 14 TODO(s), 0 bloc
 
 | File | Contents |
 |---|---|
-| `shop-draft/.kedgr/kedgr.yml` | The Kedgr manifest. |
+| `shop-draft/.kedgr/kedgr.yml` | The Kedgr manifest. For a project on several Dokploy servers it also declares the `servers` and pins each app with `placement.server`. |
 | `shop-draft/.kedgr/<app>.yml` | One Compose file per Dokploy Compose app or database. |
 | `shop-draft/MIGRATION.md` | What became what, the TODO list (blockers first, then cutover steps, data, other), and every decision the draft made. |
 | `shop-draft/kedgr-secrets.env` | Only with an export made with `--include-secrets`. Exactly the secrets the manifest reads, one `NAME=value` per line. |
@@ -148,6 +153,8 @@ kedgr setup -e prod --host user@server
 
 On a server that has no Kedgr agent yet, add `--listen <private-address>:7710` to the first run. On a server whose agent already hosts another project, leave `--listen` out: setup adds the new environment beside the others and keeps the agent's address.
 
+When the draft declares `servers`, run setup without `--host`. It sets up the server marked `agent: true` first, then joins the others. Read [A project on several servers](#a-project-on-several-servers) before you do: joining a server that Dokploy uses takes it out of Dokploy's hands.
+
 Setup saves an admin token for the new environment. Steps 5 to 8 need it.
 
 ### 5. Store the secrets
@@ -167,10 +174,11 @@ Get-Content -Raw ..\migrations\shop-draft\kedgr-secrets.env | kedgr secret impor
 
 Then the values the file can't hold:
 
-- **Registry passwords.** Dokploy doesn't give them back, so create a new read-only token. Set it with `--registry` the first time:
+- **Registry passwords.** Dokploy doesn't give them back, so create a new read-only token. From the repository root, Kedgr files it under the registry the manifest names for that secret:
   ```bash
-  kedgr secret set GHCR_TOKEN --registry ghcr.io -e prod
+  kedgr secret set GHCR_TOKEN -e prod
   ```
+  Elsewhere, add `--registry ghcr.io`.
 - **Values with line breaks**, from the export's `secrets/multiline/`: `kedgr secret set NAME -e prod`, one at a time.
 - **The Cloudflare token** for managed ingress, with *Cloudflare Tunnel: Edit* on the account and *DNS: Edit* on your zones. Kedgr prints a link to a prefilled form:
   ```bash
@@ -257,6 +265,51 @@ Once the Kedgr copy has run cleanly for a while:
 - **Keep Dokploy's daily Docker cleanup off** while Kedgr shares the server. It runs `docker image prune --all`, which removes the images Kedgr keeps for rollbacks. The export's `dokploy.docker_cleanup_enabled` shows its state.
 - **Remove old image-app volumes** with `docker volume rm` once you no longer need their data.
 
+## A project on several servers
+
+Dokploy can run a project's services on remote servers, each with its own Docker Swarm. Kedgr v3.0.0 runs one environment on a cluster of servers: one runs the agent, the others join its Swarm and run `kedgr node`. The draft maps one to the other.
+
+**Export on every server.** Run `dokploy-export` on each server that runs services of the project, as in step 1. On a remote server, point `--url` at your Dokploy, because Dokploy doesn't listen on that machine:
+
+```bash
+# server: each remote Dokploy server
+python3 /home/user/dokploy-export --project "Shop" --include-secrets --url https://dokploy.example.com --out /home/user/shop-export-db
+```
+
+To find the servers, export on Dokploy's own host first: its `gaps` name each service that runs on another Dokploy server, with that server's name and address.
+
+**Draft from all of them.** Give the draft every export, Dokploy's own host first:
+
+```bash
+python dokploy-draft shop-export shop-export-db --out shop-draft
+```
+
+It takes each service from the export of the server that runs it. Export every server with `--include-secrets`, or none: the draft matches secret names between the exports by value, so two exports that use one name for different values get two secrets (`TOKEN` and `TOKEN_2`).
+
+The manifest then has:
+
+- `servers`: one entry per Dokploy server, keyed `dokploy` for Dokploy's own host and by name for the others. `agent: true` goes on Dokploy's host when the project uses it, because its Swarm is the one that stays.
+- `placement.server` on every app, naming the server it ran on. Kedgr requires it for Compose apps and roles with volumes. An image app without data may use `placement.labels` or `placement.every_server` instead.
+- `min_version: 3.0.0`.
+
+**Before setup**, work through the `server` items in `MIGRATION.md`:
+
+- **Addresses.** Set each `servers.<name>.address` to the server's private or VPN address. The draft fills in the address Dokploy has, which is often public.
+- **Firewall.** Allow 2377/tcp, 7946/tcp and udp, 4789/udp and ESP (IP protocol 50) between the servers, and 7711/tcp from the agent's server to the others, on private addresses only.
+- **Docker.** Every server needs the same Docker build (version, commit and platform). Setup refuses to join one that differs.
+- **Dokploy's Swarm.** Dokploy made each remote server a Swarm manager of its own, and setup refuses a server in another Swarm. Joining it takes `docker swarm leave --force` on that server, which stops every Swarm service Dokploy runs there (applications and databases of every project) and cuts its Compose apps off `dokploy-network`. Move Dokploy's other projects off that server first, or make it the last step of its cutover.
+- **Databases on a non-agent server.** `kedgr node` handles only volumes that Kedgr labelled or that belong to a Compose project Kedgr deployed. A Dokploy database volume has neither, so a deploy or backup there may refuse it as "not created by Kedgr". Rehearse with `--dry-run`; the user guide's "Copy an unlabelled volume into a Kedgr volume" covers the copy.
+
+Then set up the cluster from the app's repository:
+
+```bash
+kedgr setup -e prod --dry-run
+kedgr setup -e prod
+kedgr server list -e prod
+```
+
+Steps 5 to 10 stay the same. Turn off Dokploy's Docker cleanup on every server Kedgr uses: the draft adds a TODO for each remote server where it's on.
+
 ## Options
 
 ### dokploy-export
@@ -276,12 +329,13 @@ Once the Kedgr copy has run cleanly for a while:
 
 Environment variables: `DOKPLOY_API_KEY` (required unless `--api-key-file`), `DOKPLOY_URL`, and `CLOUDFLARE_API_TOKEN` (optional, *Cloudflare Tunnel: Read*).
 
-**Remote servers.** Dokploy can run apps on remote servers. The export reads Docker on the machine it runs on, so run it on each server that hosts apps of the project. `--list` shows which server each service runs on.
+**Remote servers.** The export reads Docker on the machine it runs on, so run it on each server that runs services of the project, with `--url` pointing at Dokploy. See [A project on several servers](#a-project-on-several-servers).
 
 ### dokploy-draft
 
 | Option | Meaning |
 |---|---|
+| `EXPORT_DIR ...` | One export folder, or one per Dokploy server the project runs on. |
 | `--out DIR` | Folder to write. It must not exist or must be empty. |
 | `--project NAME` | Kedgr project name. Default: the Dokploy project name in lowercase letters and digits (`My Shop` becomes `myshop`). |
 | `--env NAME` | Kedgr environment. Default `prod` for Dokploy's `production`, else the Dokploy environment name. |
@@ -290,11 +344,11 @@ Environment variables: `DOKPLOY_API_KEY` (required unless `--api-key-file`), `DO
 
 | Path | Contents |
 |---|---|
-| `inventory.json` | Everything about the project, without secret values: applications, Compose apps, databases, env names and how each looks (secret or not, which service names it mentions), mounts, ports, domains, schedules, backups, destinations, registries, cloudflared connectors and their routes, host ports, the Dokploy settings that matter (version, time zone, Docker cleanup), and `warnings` and `gaps`. |
+| `inventory.json` | Everything about the project, without secret values: applications, Compose apps, databases, env names and how each looks (secret or not, which service names it mentions), mounts, ports, domains, schedules, backups, destinations, registries, cloudflared connectors and their routes, host ports, the Dokploy settings that matter (version, time zone, Docker cleanup), each service's Dokploy `server` (name, address, SSH user and port; `null` for Dokploy's own host), and `warnings` and `gaps`. |
 | `compose/<appName>/` | The Compose file as Dokploy deployed it (Dokploy rewrites the repository's file at deploy time), and `config.json` from `docker compose config --no-interpolate`. A secret written literally in a file becomes `<<secret:NAME>>`. |
 | `docker/services/`, `docker/containers/` | `docker inspect` of the project's services and containers, with each `Env` entry cut to `NAME=<redacted>`. |
 | `secrets/secrets.env` | Only with `--include-secrets`. One `NAME=value` line per value, with a comment saying where it came from. |
-| `secrets/registry/NAME` | A registry password, for `kedgr secret set NAME --registry HOST`. |
+| `secrets/registry/NAME` | A registry password, for `kedgr secret set NAME`. |
 | `secrets/multiline/NAME` | A value with line breaks, to set by hand. |
 | `secrets/files/...` | The content of Dokploy file mounts. |
 
@@ -305,6 +359,7 @@ Equal secret values share one name. When a Compose app's `API_KEY` holds the sam
 ## Limits
 
 - Tested against Dokploy v0.30.5 on a live server and v0.31.8 from its source. Other versions may return a different API shape; the export stops with the endpoint that failed.
+- Drafts are checked with `kedgr config validate` v3.0.0. The multi-server draft has been checked against fixtures only, not a live cluster.
 - Traefik features (paths, middlewares, redirects, basic auth) have no Kedgr equivalent. The draft lists them in `MIGRATION.md`.
 - Dokploy registry passwords can't be read back. Create new tokens.
 - See [REFERENCE.md](REFERENCE.md) for the full mapping and what can't be automated.
@@ -317,7 +372,7 @@ python tests/make_fixtures.py          # rewrites tests/fixtures/ from the gener
 python3 tests/smoke_real_docker.py     # read-only Docker calls against the local daemon
 ```
 
-The tests run both scripts against two fixtures: `booking` (an image application with a volume, schedules and an R2 backup, plus a Compose app) and `shop` (an app Dokploy builds from git, a Dokploy Postgres with a database backup, shared variables, and a cloudflared Compose app). They check that no secret value appears outside the secrets files, on stdout or on stderr, plus the file modes, the format of the secrets files, and the draft's key decisions. When a `kedgr` CLI is on the PATH, they also run `kedgr config validate` on both drafts.
+The tests run both scripts against the fixtures: `booking` (an image application with a volume, schedules and an R2 backup, plus a Compose app), `shop` (an app Dokploy builds from git, a Dokploy Postgres with a database backup, shared variables, and a cloudflared Compose app), and `shop-main` with `shop-db`, the same project with its Postgres on a remote Dokploy server, exported on each host and drafted together. They check that no secret value appears outside the secrets files, on stdout or on stderr, plus the file modes, the format of the secrets files, and the draft's key decisions. When a `kedgr` CLI is on the PATH, they also run `kedgr config validate` on the drafts.
 
 ## License
 

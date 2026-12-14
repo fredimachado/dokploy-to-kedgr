@@ -584,7 +584,48 @@ def shop():
               {"service": "http_status:404"}]}}})
 
 
+def shop_split():
+    """The shop project with its database on a remote Dokploy server: one fixture per host.
+
+    shop-main is Dokploy's own host (web app and tunnel), shop-db the remote server
+    (the Postgres service). The API answers are the same on both."""
+    src = os.path.join(ROOT, "shop")
+    DB, DB_ID = "shop-db-x9y8z7", "pg-shop-db"
+    server = {"serverId": "srv-db1", "name": "DB box", "description": None, "ipAddress": "203.0.113.21", "port": 22,
+              "username": "root", "appName": "server-db-box-abc123", "enableDockerCleanup": True,
+              "createdAt": "2026-02-01T00:00:00.000Z", "organizationId": "org-fixture", "serverStatus": "active",
+              "serverType": "deploy", "command": "", "sshKeyId": "ssh-1",
+              "metricsConfig": {"server": {"type": "Remote", "port": 4500, "token": "fakeMetricsToken0123456789abc"}}}
+
+    def load(base, rel):
+        with open(os.path.join(base, rel), encoding="utf-8") as f:
+            return json.load(f)
+
+    for name, here in (("shop-main", lambda o: o != DB), ("shop-db", lambda o: o == DB)):
+        base = os.path.join(ROOT, name)
+        shutil.rmtree(base, ignore_errors=True)
+        shutil.copytree(os.path.join(src, "api"), os.path.join(base, "api"))
+        pg = load(base, "api/postgres.one__postgresId=%s.json" % DB_ID)
+        pg.update(serverId=server["serverId"], server=server)
+        write(base, "api/postgres.one__postgresId=%s.json" % DB_ID, pg)
+        services = [x for x in load(src, "docker/services.json") if here(x["Spec"]["Name"])]
+        if name == "shop-db":
+            services = [x for x in services if x["Spec"]["Name"] == DB]
+        write(base, "docker/services.json", services)
+        write(base, "docker/containers.json", [c for c in load(src, "docker/containers.json")
+                                               if here((c.get("Config") or {}).get("Labels", {}).get("com.docker.swarm.service.name"))])
+        write(base, "docker/volumes.json", [v for v in load(src, "docker/volumes.json") if here(v["Name"][:-len("-data")] if v["Name"].endswith("-data") else v["Name"])])
+        write(base, "docker/info.json", INFO)
+        write(base, "docker/networks.json", NETWORKS)
+        write(base, "docker/images.json", load(src, "docker/images.json") if name == "shop-main" else [])
+        write(base, "docker/du.json", load(src, "docker/du.json") if name == "shop-db" else {})
+        if name == "shop-main":
+            for d in ("docker/compose-hash", "docker/compose-config", "fs", "cloudflare"):
+                shutil.copytree(os.path.join(src, d), os.path.join(base, d))
+
+
 if __name__ == "__main__":
     booking()
     shop()
+    shop_split()
     print("wrote", ROOT)

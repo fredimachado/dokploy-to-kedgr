@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "result": {
+    "config": {
+      "ingress": [
+        {
+          "hostname": "shop.example.com",
+          "service": "http://shop-web-k2j4h1:3000"
+        },
+        {
+          "hostname": "db-admin.example.com",
+          "service": "tcp://shop-db-x9y8z7:5432"
+        },
+        {
+          "service": "http_status:404"
+        }
+      ]
+    }
+  }
+}

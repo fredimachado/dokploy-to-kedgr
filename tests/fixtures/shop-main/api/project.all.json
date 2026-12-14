@@ -1,0 +1,56 @@
+[
+  {
+    "projectId": "prj-shop",
+    "name": "Shop",
+    "description": "Online shop",
+    "createdAt": "2026-02-01T00:00:00.000Z",
+    "organizationId": "org-fixture",
+    "env": "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42\nLOG_LEVEL=info",
+    "environments": [
+      {
+        "environmentId": "env-shop-prod",
+        "name": "production",
+        "isDefault": true,
+        "applications": [
+          {
+            "applicationId": "app-shop-web",
+            "name": "web",
+            "applicationStatus": "done"
+          }
+        ],
+        "compose": [
+          {
+            "composeId": "cmp-shop-tunnel",
+            "name": "tunnel",
+            "composeStatus": "done"
+          }
+        ],
+        "postgres": [
+          {
+            "postgresId": "pg-shop-db",
+            "name": "db"
+          }
+        ],
+        "mysql": [],
+        "mariadb": [],
+        "mongo": [],
+        "redis": [],
+        "libsql": []
+      },
+      {
+        "environmentId": "env-shop-staging",
+        "name": "staging",
+        "isDefault": false,
+        "applications": [],
+        "compose": [],
+        "postgres": [],
+        "mysql": [],
+        "mariadb": [],
+        "mongo": [],
+        "redis": [],
+        "libsql": []
+      }
+    ],
+    "projectTags": []
+  }
+]

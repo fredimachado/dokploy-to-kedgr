@@ -2,10 +2,13 @@
 """dokploy-draft: turn a dokploy-export folder into a draft Kedgr manifest.
 
 Usage:
-  dokploy-draft EXPORT_DIR --out DIR [--project NAME] [--env NAME]
+  dokploy-draft EXPORT_DIR [EXPORT_DIR ...] --out DIR [--project NAME] [--env NAME]
 
 Reads EXPORT_DIR/inventory.json, the Compose files under EXPORT_DIR/compose/
-and, when present, EXPORT_DIR/secrets/secrets.env. Writes:
+and, when present, EXPORT_DIR/secrets/secrets.env. A project whose services
+run on several Dokploy servers needs one export per server: give them all, and
+the draft takes each service from the export of the server that runs it and
+declares the servers as one Kedgr cluster. Writes:
 
   DIR/.kedgr/kedgr.yml      the manifest
   DIR/.kedgr/<app>.yml       one Compose file per Compose app or database
@@ -28,9 +31,14 @@ import os
 import re
 import sys
 
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "0.2.0"
+KEDGR_VERSION = "3.0.0"  # the release the draft is written for: servers and placement need it
 IDENT = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+IMAGE_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")  # an image app also takes - and . after the first character
+MARKER = re.compile(r"<<secret:([A-Za-z0-9_]+)>>")
+KINDS = ("applications", "compose", "databases")
+DOKPLOY_HOST = "dokploy"  # the server key of Dokploy's own host
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 LOGGING = collections.OrderedDict([("driver", "json-file"), ("options", collections.OrderedDict([("max-size", "10m"), ("max-file", "3")]))])
 
@@ -228,6 +236,8 @@ class Draft:
         self.kind_of = {}  # kedgr app -> image|compose
         self.role_of = {}  # kedgr app -> role name (image apps)
         self.port_of = {}  # kedgr app -> port
+        self.server_of = collections.OrderedDict()  # kedgr app -> server key
+        self.server_info = collections.OrderedDict()  # server key -> Dokploy's facts about it
 
     def todo(self, where, text, severity="todo"):
         self.todos.append((severity, where, text))
@@ -259,6 +269,7 @@ class Draft:
         for a in self.inv["applications"]:
             name = unique(ident(strip_tokens(a["name"] or a["app_name"], drop), "app"))
             self.app_of[a["app_name"]] = name
+            self.place(name, a)
             self.kind_of[name] = "image"
             role = "web" if self.find_port(a) else "worker"
             self.role_of[name] = role
@@ -266,12 +277,75 @@ class Draft:
         for c in self.inv["compose"]:
             name = unique(ident(strip_tokens(c["name"] or c["app_name"], drop), "compose"))
             self.app_of[c["app_name"]] = name
+            self.place(name, c)
             self.kind_of[name] = "compose"
         for d in self.inv["databases"]:
             name = unique(ident(strip_tokens(d["name"] or d["app_name"], drop), d["kind"]))
             self.app_of[d["app_name"]] = name
+            self.place(name, d)
             self.kind_of[name] = "compose"
             self.rename[d["app_name"]] = name
+
+    def place(self, name, item):
+        """Note the Dokploy server an app runs on, under a server key for the manifest."""
+        srv = item.get("server")
+        if not srv:
+            key = DOKPLOY_HOST
+            info = {"name": "Dokploy's own host", "ip_address": (self.inv.get("dokploy") or {}).get("server_ip"), "username": None, "port": None}
+        else:
+            key = None
+            for k, i in self.server_info.items():
+                if i.get("id") == srv.get("id"):
+                    key = k
+            if key is None:
+                key = ident(srv.get("name"), "server")
+                while key in self.server_info or key == DOKPLOY_HOST:
+                    key += "-2"
+            info = srv
+        self.server_info.setdefault(key, info)
+        self.server_of[name] = key
+
+    def servers(self):
+        """The servers block, when the project spans several Dokploy servers; None on one server."""
+        keys = list(collections.OrderedDict.fromkeys(self.server_of.values()))
+        if len(keys) < 2:
+            return None
+        counts = collections.Counter(self.server_of.values())
+        agent = DOKPLOY_HOST if DOKPLOY_HOST in keys else max(keys, key=lambda k: counts[k])
+        out = collections.OrderedDict()
+        for key in [agent] + [k for k in keys if k != agent]:
+            info = self.server_info[key]
+            ip = info.get("ip_address")
+            where = "server %s" % key
+            x = collections.OrderedDict()
+            user = info.get("username") or "root"
+            x["ssh"] = N("%s@%s" % (user, ip) if ip else "TODO", comment="the SSH login kedgr setup uses")
+            if not ip:
+                self.todo(where, "set servers.%s.ssh and address; the export has no address for it" % key, "blocker")
+            if info.get("port") not in (None, 22):
+                self.todo(where, "Dokploy reaches it on SSH port %s: add a Host entry with that Port to your SSH config and use its name as servers.%s.ssh" % (info["port"], key))
+            x["address"] = N(ip or "TODO", comment=self.todo(where, "set servers.%s.address to its private or VPN address. Dokploy knows only %s, often the public one, and Swarm traffic between the servers must stay off public interfaces" % (key, ip or "no address"), "blocker"))
+            if key == agent:
+                x["agent"] = True
+            above = ["Dokploy's own host." if key == DOKPLOY_HOST else "Dokploy server %r." % info.get("name")]
+            if key == agent:
+                above.append("Runs the Kedgr agent: the Swarm Dokploy made here stays, the other servers join it.")
+            out[key] = N(x, above=above)
+            if key != agent:
+                self.todo(where, "Dokploy made %s a Swarm manager of its own, and kedgr setup refuses a server that is in another Swarm. "
+                          "Joining it takes `docker swarm leave --force` there, which stops every Swarm service Dokploy runs on it (applications and databases of every project) "
+                          "and cuts its Compose apps off dokploy-network. Make it the last step of this server's cutover, or move Dokploy's other projects off it first. "
+                          "Once it joins, Swarm may also start %s's own Dokploy services there at their next update" % (key, agent), "cutover")
+            if info.get("docker_cleanup_enabled"):
+                self.todo(where, "Dokploy's daily Docker cleanup is on for this server: it prunes Kedgr's rollback images. Turn it off in Dokploy", "cutover")
+        self.todo("servers", "open these between the servers' private addresses: 2377/tcp, 7946/tcp and udp, 4789/udp, ESP (IP protocol 50), and 7711/tcp from %s to the others" % agent)
+        versions = sorted({h.get("docker_version") for h in self.inv.get("_hosts") or [] if h.get("docker_version")})
+        if len(versions) > 1:
+            self.todo("servers", "the exports show Docker %s. kedgr setup refuses to join a server whose Docker build differs from the agent's: install the same build on all of them" % ", ".join(versions), "blocker")
+        else:
+            self.todo("servers", "kedgr setup refuses to join a server whose Docker build (version, commit, platform) differs from the agent's: check `docker version` on each")
+        self.note("servers", "the project runs on %d Dokploy servers, so the draft declares them as one Kedgr cluster with %s running the agent, and pins every app to the server it ran on" % (len(keys), agent))
+        return out, agent
 
     def find_port(self, a):
         for d in a.get("domains") or []:
@@ -306,8 +380,10 @@ class Draft:
             name = e["name"]
             if name == "TUNNEL_TOKEN" or name.startswith("KEDGR_"):
                 self.todo(where, "env %s is reserved in Kedgr; rename the variable" % name, "blocker")
-            if not ENV_NAME.match(name):
-                self.todo(where, "env %s is not a valid variable name for Kedgr; rename it in the app" % name, "blocker")
+            image = self.kind_of.get(app) == "image"
+            if not (IMAGE_ENV_NAME if image else ENV_NAME).match(name):
+                why = "letters, digits, _, - and ." if image else "letters, digits and _: a Compose file reads it as ${NAME}"
+                self.todo(where, "env %s is not a valid variable name for Kedgr (%s); rename it in the app" % (name, why), "blocker")
                 continue
             refs = e.get("dokploy_refs") or []
             above = ["was %s in Dokploy" % ", ".join("${{%s}}" % r for r in refs)] if refs else []
@@ -549,13 +625,13 @@ class Draft:
     def load_compose(self, c):
         exported = (c.get("files") or {}).get("exported") or []
         if self.use_yaml and len(exported) == 1:
-            with open(os.path.join(self.dir, exported[0]["file"]), encoding="utf-8") as f:
+            with open(os.path.join(c.get("_dir") or self.dir, exported[0]["file"]), encoding="utf-8") as f:
                 doc = yaml.safe_load(f)
             if isinstance(doc, dict):
                 return doc, "the deployed file"
         cj = (c.get("files") or {}).get("config_json")
         if cj:
-            return read_json(os.path.join(self.dir, cj)), "docker compose config"
+            return read_json(os.path.join(c.get("_dir") or self.dir, cj)), "docker compose config"
         raise Fatal("compose %s: no Compose file in the export" % c["app_name"])
 
     def compose_app(self, c):
@@ -626,6 +702,12 @@ class Draft:
                 v.pop("name")  # Compose's default name; Kedgr derives it from project_name
             if not v.get("external"):
                 info["named_volumes"] = True
+            opts = v.get("driver_opts") or {}
+            device = str(opts.get("device") or "")
+            if "bind" in str(opts.get("o") or "").split(",") and device and not device.startswith("/"):
+                self.todo("%s volume %s" % (where, k), "it binds %s, a path inside the Compose directory. Kedgr refuses that (each deploy replaces the directory): point device at a path outside it, or use a plain named volume, and copy the data there" % device, "blocker")
+            elif device.startswith("/etc/dokploy/"):
+                self.todo("%s volume %s" % (where, k), "it binds %s, inside Dokploy's own folder. Move the data to a path of its own before Dokploy is removed" % device, "data")
             top_vols[k] = v
         dokploy_nets = {n for n, v in (doc.get("networks") or {}).items() if n == "dokploy-network" or (v or {}).get("name") == "dokploy-network"}
         for sname, s in (doc.get("services") or {}).items():
@@ -969,11 +1051,37 @@ class Draft:
         self.global_checks()
         m = collections.OrderedDict()
         m["project"] = self.project
+        m["min_version"] = N(KEDGR_VERSION, comment="drafted for this Kedgr release")
+        srv = self.servers()
+        if srv:
+            dbs = {self.app_of[d["app_name"]]: d for d in self.inv["databases"]}
+            for name, app in self.apps.items():
+                key = self.server_of[name]
+                stateful = self.kind_of[name] == "compose" or any(r.get("volumes") for r in unwrap(app.get("roles") or {}).values())
+                info = self.server_info[key]
+                above = "Dokploy ran it on %s." % ("its own host" if key == DOKPLOY_HOST else "server %r" % info.get("name"))
+                if name in dbs and key != srv[1]:
+                    vol = (dbs[name].get("mounts") or [{}])[0].get("volume_name") or dbs[name]["app_name"] + "-data"
+                    self.todo("app %s" % name, "%s is not the agent's server, and kedgr node there handles only volumes with Kedgr's labels or of a Compose project Kedgr deployed. "
+                              "Dokploy's volume %s has neither, so a deploy or backup may refuse it as \"not created by Kedgr\". Rehearse with --dry-run; the user guide's "
+                              "\"Copy an unlabelled volume into a Kedgr volume\" is the way through" % (key, vol), "data")
+                if not stateful:
+                    above += " No data: placement.labels or every_server may spread it instead."
+                pinned = collections.OrderedDict()
+                for k, v in app.items():
+                    if k in ("roles", "env", "depends_on", "stateful") and "placement" not in pinned:
+                        pinned["placement"] = N(collections.OrderedDict([("server", key)]), above=above)
+                    pinned[k] = v
+                if "placement" not in pinned:
+                    pinned["placement"] = N(collections.OrderedDict([("server", key)]), above=above)
+                self.apps[name] = pinned
         tz = self.guess_timezone()
         if tz:
             m["timezone"] = N(tz[0], above=tz[1])
         if self.registries:
             m["registries"] = self.registries
+        if srv:
+            m["servers"] = srv[0]
         ing = self.ingress()
         if ing:
             m["ingress"] = ing
@@ -1054,14 +1162,18 @@ class Draft:
                "Drafted by dokploy-draft %s from an export of Dokploy %s taken at %s." % (
                    TOOL_VERSION, (inv.get("dokploy") or {}).get("version"), inv.get("exported_at")),
                "Kedgr project `%s`, environment `%s`." % (self.project, self.env), ""]
+        multi = len(set(self.server_of.values())) > 1
+        on = (lambda n: ", on server `%s`" % self.server_of[n]) if multi else (lambda n: "")
         out += ["## What became what", "", "| Dokploy | Kedgr |", "|---|---|"]
         for a in inv["applications"]:
             n = self.app_of[a["app_name"]]
-            out.append("| application `%s` | image app `%s`, role `%s`, alias `%s-%s` |" % (a["app_name"], n, self.role_of[n], n, self.role_of[n]))
+            out.append("| application `%s` | image app `%s`, role `%s`, alias `%s-%s`%s |" % (a["app_name"], n, self.role_of[n], n, self.role_of[n], on(n)))
         for c in inv["compose"]:
-            out.append("| compose `%s` | Compose app `%s`, file `.kedgr/%s.yml`, project name kept |" % (c["app_name"], self.app_of[c["app_name"]], self.app_of[c["app_name"]]))
+            n = self.app_of[c["app_name"]]
+            out.append("| compose `%s` | Compose app `%s`, file `.kedgr/%s.yml`, project name kept%s |" % (c["app_name"], n, n, on(n)))
         for d in inv["databases"]:
-            out.append("| %s `%s` | Compose app `%s` on the same volume |" % (d["kind"], d["app_name"], self.app_of[d["app_name"]]))
+            n = self.app_of[d["app_name"]]
+            out.append("| %s `%s` | Compose app `%s` on the same volume%s |" % (d["kind"], d["app_name"], n, on(n)))
         for (old_app, old), new in self.volume_map.items():
             out.append("| volume `%s` | volume `%s` (Docker name `%s-%s_%s`), **empty at first** |" % (old, new, self.project, self.env, new))
         for n, j in self.jobs.items():
@@ -1128,31 +1240,131 @@ def split_image(ref):
     return host, ref, tag, digest
 
 
+# ---------------------------------------------------------------------------
+# Several exports: one per Dokploy server of the project
+
+
+def load_export(path):
+    inv = read_json(os.path.join(path, "inventory.json"))
+    if not str(inv.get("format", "")).startswith("dokploy-export/1"):
+        raise Fatal("%s is not a dokploy-export/1 inventory" % path)
+    return inv, read_secrets(os.path.join(path, "secrets", "secrets.env"))
+
+
+def runs_here(kind, item):
+    """Whether the export that holds this item found the service running on its host."""
+    if kind == "compose":
+        return any(s.get("containers") for s in item.get("services") or []) or bool((item.get("files") or {}).get("exported"))
+    return bool(item.get("docker"))
+
+
+def rename_secrets(obj, names, key=None, all_names=False):
+    """Rename secret names in an inventory item: secret_name fields, database password names and <<secret:NAME>> markers."""
+    if isinstance(obj, dict):
+        return collections.OrderedDict((k, rename_secrets(v, names, k, all_names or k == "password_secrets")) for k, v in obj.items())
+    if isinstance(obj, list):
+        return [rename_secrets(v, names, key, all_names) for v in obj]
+    if isinstance(obj, str):
+        if key == "secret_name" or all_names:
+            return names.get(obj, obj)
+        return MARKER.sub(lambda m: "<<secret:%s>>" % names.get(m.group(1), m.group(1)), obj)
+    return obj
+
+
+def merge_exports(dirs):
+    """One inventory and one set of secret values from the exports of several servers."""
+    loaded = [(d,) + load_export(d) for d in dirs]
+    if len({(inv["project"].get("id"), inv["environment"].get("id")) for _, inv, _ in loaded}) > 1:
+        raise Fatal("the exports are of different Dokploy projects or environments")
+    if len({vals is None for _, _, vals in loaded}) > 1:
+        raise Fatal("export every server with --include-secrets, or none of them")
+    owner = {}  # (kind, app_name) -> index of the export whose host runs it
+    for i, (_, inv, _) in enumerate(loaded):
+        for k in KINDS:
+            for item in inv[k]:
+                if runs_here(k, item):
+                    owner.setdefault((k, item["app_name"]), i)
+    first = loaded[0][1]
+    primary = next((owner[(k, it["app_name"])] for k in KINDS for it in first[k]
+                    if not it.get("server") and (k, it["app_name"]) in owner), 0)
+    pdir, inv, values = loaded[primary]
+    values = collections.OrderedDict(values) if values is not None else None
+    by_value = {}
+    for n, v in (values or {}).items():
+        by_value.setdefault(v, n)
+    renames = {primary: {}}
+    for i, (_, _, vals) in enumerate(loaded):
+        if i == primary:
+            continue
+        m = renames[i] = {}
+        for n, v in (vals or {}).items():
+            if v in by_value:
+                m[n] = by_value[v]
+                continue
+            new, j = n, 2
+            while new in values:
+                new, j = "%s_%d" % (n, j), j + 1
+            values[new] = v
+            by_value[v] = new
+            m[n] = new
+    for k in KINDS:
+        merged = []
+        for item in inv[k]:
+            i = owner.get((k, item["app_name"]), primary)
+            d, src_inv, _ = loaded[i]
+            src = next(x for x in src_inv[k] if x["app_name"] == item["app_name"])
+            src = rename_secrets(src, renames[i]) if renames[i] else src
+            src["_dir"] = d
+            merged.append(src)
+        inv[k] = merged
+    elsewhere = {}  # export index -> app names another export runs
+    for (k, name), i in owner.items():
+        for j in range(len(loaded)):
+            if j != i:
+                elsewhere.setdefault(j, set()).add(name)
+    for field in ("warnings", "gaps"):
+        kept = []
+        for i, (_, src_inv, _) in enumerate(loaded):
+            for w in src_inv.get(field) or []:
+                if w not in kept and not any(n in w for n in elsewhere.get(i, ())):
+                    kept.append(w)
+        inv[field] = kept
+    seen, tunnels = set(), []
+    for i, (_, src_inv, _) in enumerate(loaded):
+        for cf in src_inv.get("cloudflared") or []:
+            key = (cf.get("name"), cf.get("tunnel_id"))
+            if key not in seen:
+                seen.add(key)
+                tunnels.append(rename_secrets(cf, renames[i]) if renames[i] else cf)
+    inv["cloudflared"] = tunnels
+    inv["_hosts"] = [src_inv.get("host") or {} for _, src_inv, _ in loaded]
+    if len(loaded) > 1 and values is None:
+        inv["gaps"].append("the exports ran without --include-secrets, so the draft cannot tell whether a secret name means the same value in each; check them")
+    return pdir, inv, values
+
+
 def parse_args(argv):
     p = argparse.ArgumentParser(prog="dokploy-draft", description="Draft a Kedgr manifest from a dokploy-export folder.")
-    p.add_argument("export_dir")
+    p.add_argument("export_dir", nargs="+", help="one export folder, or one per Dokploy server the project runs on")
     p.add_argument("--out", required=True, help="folder to write; must not exist or be empty")
     p.add_argument("--project", help="Kedgr project name (default: the Dokploy project name, lowercase, letters and digits)")
     p.add_argument("--env", help="Kedgr environment name (default: prod for Dokploy's production, else its name)")
     p.add_argument("--no-yaml", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--version", action="version", version="dokploy-draft " + TOOL_VERSION)
-    return p.parse_args(argv)
+    return p.parse_intermixed_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv if argv is not None else sys.argv[1:])
     try:
-        inv = read_json(os.path.join(args.export_dir, "inventory.json"))
-        if not str(inv.get("format", "")).startswith("dokploy-export/1"):
-            raise Fatal("%s is not a dokploy-export/1 inventory" % args.export_dir)
+        export_dir, inv, secrets = merge_exports(args.export_dir)
         project = args.project or re.sub(r"[^a-z0-9]", "", inv["project"]["name"].lower())[:63]
         if not IDENT.match(project or ""):
             raise Fatal("project name %r is not valid for Kedgr; pass --project" % project)
         envn = args.env or ("prod" if inv["environment"]["name"] == "production" else ident(inv["environment"]["name"], "prod"))
         if os.path.exists(args.out) and os.listdir(args.out):
             raise Fatal("%s is not empty" % args.out)
-        secrets = read_secrets(os.path.join(args.export_dir, "secrets", "secrets.env"))
-        d = Draft(args.export_dir, inv, secrets, project, envn, use_yaml=not args.no_yaml)
+        d = Draft(export_dir, inv, secrets, project, envn, use_yaml=not args.no_yaml)
         manifest = d.build()
         header = ["Kedgr manifest drafted by dokploy-draft %s from Dokploy project %r (%s)." % (TOOL_VERSION, inv["project"]["name"], inv["environment"]["name"]),
                   "Read MIGRATION.md next to .kedgr/ before the first deploy."]

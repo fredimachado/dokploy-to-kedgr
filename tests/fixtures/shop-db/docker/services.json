@@ -1,0 +1,92 @@
+[
+  {
+    "ID": "svc-shop-db",
+    "Version": {
+      "Index": 1234
+    },
+    "CreatedAt": "2026-06-01T10:00:00Z",
+    "UpdatedAt": "2026-11-20T10:00:00Z",
+    "Spec": {
+      "Name": "shop-db-x9y8z7",
+      "Labels": {},
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "postgres:17",
+          "Labels": {
+            "dokploy.organization.id": "org-fixture",
+            "dokploy.project.id": "prj-shop",
+            "dokploy.project": "Shop",
+            "dokploy.environment.id": "env-shop-prod",
+            "dokploy.environment": "production",
+            "dokploy.application.id": "pg-shop-db",
+            "dokploy.application": "db"
+          },
+          "Env": [
+            "POSTGRES_DB=shop",
+            "POSTGRES_USER=shop",
+            "POSTGRES_PASSWORD=fakeShopDbPassword7Kx2"
+          ],
+          "Mounts": [
+            {
+              "Type": "volume",
+              "Source": "shop-db-x9y8z7-data",
+              "Target": "/var/lib/postgresql/data"
+            }
+          ],
+          "Isolation": "default"
+        },
+        "Resources": {
+          "Limits": {},
+          "Reservations": {}
+        },
+        "RestartPolicy": {
+          "Condition": "on-failure",
+          "Delay": 5000000000,
+          "MaxAttempts": 10
+        },
+        "Placement": {},
+        "Networks": [
+          {
+            "Target": "net-dokploy"
+          }
+        ],
+        "ForceUpdate": 3,
+        "Runtime": "container"
+      },
+      "Mode": {
+        "Replicated": {
+          "Replicas": 1
+        }
+      },
+      "UpdateConfig": {
+        "Parallelism": 1,
+        "FailureAction": "pause",
+        "Order": "stop-first"
+      },
+      "EndpointSpec": {
+        "Mode": "vip",
+        "Ports": [
+          {
+            "Protocol": "tcp",
+            "TargetPort": 5432,
+            "PublishedPort": 5433,
+            "PublishMode": "host"
+          }
+        ]
+      }
+    },
+    "Endpoint": {
+      "Spec": {
+        "Mode": "vip",
+        "Ports": [
+          {
+            "Protocol": "tcp",
+            "TargetPort": 5432,
+            "PublishedPort": 5433,
+            "PublishMode": "host"
+          }
+        ]
+      }
+    }
+  }
+]

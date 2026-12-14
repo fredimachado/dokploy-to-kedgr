@@ -1,0 +1,43 @@
+[
+  {
+    "Id": "c0ffee13db00000000000000000000000000000000000000000000000000013",
+    "Name": "/shop-db-x9y8z7.1.c0ffee13db000000000000000",
+    "Created": "2026-11-20T10:00:05Z",
+    "Image": "sha256:5555",
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Health": null
+    },
+    "Config": {
+      "Image": "postgres:17",
+      "Env": [
+        "POSTGRES_DB=shop",
+        "POSTGRES_USER=shop",
+        "POSTGRES_PASSWORD=fakeShopDbPassword7Kx2"
+      ],
+      "Labels": {
+        "com.docker.swarm.service.name": "shop-db-x9y8z7",
+        "com.docker.swarm.task.name": "shop-db-x9y8z7.1"
+      }
+    },
+    "HostConfig": {
+      "NetworkMode": "default",
+      "RestartPolicy": {
+        "Name": "no"
+      }
+    },
+    "NetworkSettings": {
+      "Ports": {},
+      "Networks": {
+        "dokploy-network": {
+          "Aliases": [],
+          "DNSNames": [
+            "shop-db-x9y8z7"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  }
+]

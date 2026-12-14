@@ -1,0 +1,17 @@
+{
+  "environmentId": "env-shop-prod",
+  "name": "production",
+  "description": null,
+  "createdAt": "2026-02-01T00:00:00.000Z",
+  "env": "PUBLIC_URL=https://shop.example.com",
+  "projectId": "prj-shop",
+  "isDefault": true,
+  "project": {
+    "projectId": "prj-shop",
+    "name": "Shop",
+    "description": "Online shop",
+    "createdAt": "2026-02-01T00:00:00.000Z",
+    "organizationId": "org-fixture",
+    "env": "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42\nLOG_LEVEL=info"
+  }
+}

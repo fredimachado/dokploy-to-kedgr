@@ -1,0 +1,42 @@
+{
+  "composeId": "cmp-shop-tunnel",
+  "name": "tunnel",
+  "appName": "shop-tunnel-q1w2e3",
+  "env": "TUNNEL_TOKEN=eyJhIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJ0IjoiMGEwYjBjMGQtMTExMS0yMjIyLTMzMzMtNDQ0NDU1NTU2NjY2IiwicyI6IlptRnJaUzEwZFc1dVpXd3RjMlZqY21WMExXWnZjaTEwWlhOMGN3PT0ifQ==",
+  "sourceType": "raw",
+  "composeType": "docker-compose",
+  "composePath": "./docker-compose.yml",
+  "suffix": "",
+  "randomize": false,
+  "isolatedDeployment": false,
+  "createEnvFile": true,
+  "command": "",
+  "autoDeploy": false,
+  "triggerType": "push",
+  "composeStatus": "done",
+  "serverId": null,
+  "serviceNetworks": [],
+  "watchPaths": [],
+  "mounts": [],
+  "domains": [],
+  "backups": [],
+  "deployments": [],
+  "composeFile": "services:\n  cloudflared:\n    image: cloudflare/cloudflared:2025.9.1\n    restart: unless-stopped\n    command: tunnel --no-autoupdate run\n    environment:\n      - TUNNEL_TOKEN=${TUNNEL_TOKEN}\n    networks:\n      - dokploy-network\nnetworks:\n  dokploy-network:\n    external: true\n",
+  "environment": {
+    "environmentId": "env-shop-prod",
+    "name": "production",
+    "description": null,
+    "createdAt": "2026-02-01T00:00:00.000Z",
+    "env": "PUBLIC_URL=https://shop.example.com",
+    "projectId": "prj-shop",
+    "isDefault": true,
+    "project": {
+      "projectId": "prj-shop",
+      "name": "Shop",
+      "description": "Online shop",
+      "createdAt": "2026-02-01T00:00:00.000Z",
+      "organizationId": "org-fixture",
+      "env": "SENTRY_DSN=https://fakeSentryKey0123456789abcdef@o1.ingest.sentry.io/42\nLOG_LEVEL=info"
+    }
+  }
+}
