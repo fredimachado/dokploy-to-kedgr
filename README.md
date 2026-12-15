@@ -29,6 +29,7 @@ These scripts are not part of Kedgr. [REFERENCE.md](REFERENCE.md) explains where
   8. [Cut over](#8-cut-over)
   9. [Check the result](#9-check-the-result)
   10. [Retire the Dokploy copy](#10-retire-the-dokploy-copy)
+  11. [Remove Dokploy from the server](#11-remove-dokploy-from-the-server)
 - [A project on several servers](#a-project-on-several-servers)
 - [Options](#options)
 - [What the export folder holds](#what-the-export-folder-holds)
@@ -264,6 +265,63 @@ Once the Kedgr copy has run cleanly for a while:
 - **Remove the old tunnel routes** for hostnames Kedgr now serves: in the Cloudflare dashboard, open the old tunnel and delete those public hostnames. **Keep the DNS records** if Cloudflare offers to delete them, because they now point at Kedgr's tunnel.
 - **Keep Dokploy's daily Docker cleanup off** while Kedgr shares the server. It runs `docker image prune --all`, which removes the images Kedgr keeps for rollbacks. The export's `dokploy.docker_cleanup_enabled` shows its state.
 - **Remove old image-app volumes** with `docker volume rm` once you no longer need their data.
+
+### 11. Remove Dokploy from the server
+
+Once every project on the server runs on Kedgr, Dokploy itself can go. **Don't follow Dokploy's uninstall guide on a server Kedgr shares.** Three of its steps break Kedgr:
+
+- `docker swarm leave --force` stops every Kedgr service, because Kedgr's agent runs in the Swarm Dokploy created.
+- `docker network remove ingress` removes the Swarm's ingress network, which Kedgr's services use too.
+- The `prune` commands remove the images Kedgr keeps for rollbacks, and every volume no running container uses at that moment, old data and Kedgr's included.
+
+Remove Dokploy's parts one by one instead, and check the output of each step before the next.
+
+**1. Check that nothing else depends on Dokploy.** Only Dokploy's own containers should mount `/etc/dokploy`, and only they should be on `dokploy-network`. The last command shows the volumes Dokploy's services use, which you remove in step 4. Their names vary between installs, and may not match the ones in Dokploy's guide.
+
+```bash
+# server
+docker ps -aq | xargs docker inspect -f '{{.Name}} {{range .Mounts}}{{.Source}} {{end}}' | grep /etc/dokploy
+docker service ls -q | xargs docker service inspect -f '{{.Spec.Name}} {{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{{.Source}} {{end}}' | grep /etc/dokploy
+docker network inspect dokploy-network -f '{{range .Containers}}{{.Name}} {{end}}'
+docker service inspect dokploy dokploy-postgres dokploy-redis -f '{{.Spec.Name}}: {{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{{.Source}} {{end}}'
+```
+
+`dokploy-redis` exists only on installs older than v0.29.9; leave it out of the commands if `docker service ls` doesn't list it.
+
+**2. Remove the old app services.** `docker service ls` lists Dokploy's applications and databases under their `appName` (such as `shop-web-a1b2c3`), most of them scaled to 0 after the cutover. Remove each one. Their volumes stay.
+
+```bash
+# server
+docker service rm <appName> ...
+```
+
+**3. Remove Dokploy's services and its Traefik container.** The dashboard goes offline. Apps on Kedgr keep running, because their traffic goes through Kedgr's tunnel.
+
+```bash
+# server
+docker service rm dokploy dokploy-postgres dokploy-redis
+docker container rm -f dokploy-traefik
+```
+
+**4. Back up Dokploy's database, then remove its volumes.** Use the names step 1 printed. `docker volume rm` without `-f` refuses a volume still in use.
+
+```bash
+# server
+docker run --rm -v dokploy-postgres-database:/v -v "$HOME":/b alpine tar czf /b/dokploy-postgres.tgz -C /v .
+docker volume rm dokploy-postgres-database redis-data-volume dokploy-docker-config
+```
+
+**5. Remove Dokploy's network and set its folder aside.** Delete the folder once you're sure you need nothing from it.
+
+```bash
+# server
+docker network rm dokploy-network
+sudo mv /etc/dokploy /root/dokploy-etc-old
+```
+
+**6. Check that Kedgr's apps still run:** `docker service ls`, `kedgr ps -e <env>`, and each hostname in a browser. Then close Dokploy's port 3000 in the firewall, and delete Dokploy's old tunnel in Cloudflare if it has no routes left.
+
+**Leftovers.** The old app volumes from step 2, the renamed image-app volumes of step 10, and anonymous volumes from old containers remain. Remove the named ones with `docker volume rm` once you no longer need their data. After that, `docker volume prune` (without `--all`) removes only anonymous volumes no container uses. Don't run `docker image prune --all` or `docker system prune`.
 
 ## A project on several servers
 
