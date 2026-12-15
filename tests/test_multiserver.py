@@ -215,6 +215,14 @@ class ManifestRules(unittest.TestCase):
         d.transform_compose(doc, "app", "app app", collections.defaultdict(list), {"project_name": "p1"})
         self.assertTrue(any(sev == "blocker" and "inside the Compose directory" in text for sev, _, text in d.todos))
 
+    def test_the_isolated_deployment_network_becomes_kedgrs(self):
+        d = self.draft()
+        doc = {"services": {"s": {"image": "x", "networks": ["app-abc123"]}},
+               "networks": {"app-abc123": {"name": "app-abc123", "external": True}}}
+        text, _ = d.transform_compose(doc, "app", "app app", collections.defaultdict(list), {"app_name": "app-abc123", "project_name": "app-abc123"})
+        self.assertNotIn("app-abc123", text)
+        self.assertIn("kedgr: {}", text)
+
 
 if __name__ == "__main__":
     unittest.main()

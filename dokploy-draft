@@ -709,7 +709,9 @@ class Draft:
             elif device.startswith("/etc/dokploy/"):
                 self.todo("%s volume %s" % (where, k), "it binds %s, inside Dokploy's own folder. Move the data to a path of its own before Dokploy is removed" % device, "data")
             top_vols[k] = v
-        dokploy_nets = {n for n, v in (doc.get("networks") or {}).items() if n == "dokploy-network" or (v or {}).get("name") == "dokploy-network"}
+        # dokploy-network, and the network an isolated deployment gets, named after the app: Dokploy creates both, Kedgr's network replaces them.
+        ours = ("dokploy-network", c.get("app_name") or c["project_name"])
+        dokploy_nets = {n for n, v in (doc.get("networks") or {}).items() if n in ours or (v or {}).get("name") in ours}
         for sname, s in (doc.get("services") or {}).items():
             sw = "%s service %s" % (where, sname)
             al = list(aliases.get(sname, []))
